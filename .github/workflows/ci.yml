@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    # 上流のベースイメージや配布物の変化による破損を、変更がない期間も検知する
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hadolint/hadolint-action@v3.5.0
+      - run: shellcheck docker-entrypoint.sh
+
+  lockfile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@verify/v0.5.1
+
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start services
+        run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Query VPN server
+        run: docker compose exec -T softether ./vpncmd localhost:443 /SERVER /CMD ServerInfoGet
+      - name: Check log forwarding
+        run: timeout 90 sh -c 'until sudo find logs/server_log -name "*.log" -size +0 | grep -q .; do sleep 2; done'
+      - name: Check that settings survive container recreation
+        run: |
+          docker compose exec -T softether ./vpncmd localhost:443 /SERVER /CMD HubCreate smoketest "/PASSWORD:" # pragma: allowlist secret
+          docker compose down
+          docker compose up -d --wait --wait-timeout 180
+          docker compose exec -T softether ./vpncmd localhost:443 /SERVER /CMD HubList | grep smoketest
+      - name: Show logs
+        if: failure()
+        run: docker compose logs

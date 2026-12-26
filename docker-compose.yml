@@ -1,23 +1,40 @@
-version: '2'
 services:
   softether:
     build: .
     image: softether
+    restart: unless-stopped
+    # 停止時に設定を保存しきる時間を確保する
+    stop_grace_period: 1m
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: ${TZ:-Asia/Tokyo}
     volumes:
-      - ./backup.vpn_server.config:/opt/vpnserver/backup.vpn_server.config
-      - /opt/vpnserver
+      - softether-data:/opt/vpnserver
     ports:
       - 443:443
       - 500:500/udp
       - 4500:4500/udp
+
   fluentd:
-    image: fluent/fluentd:v1.1.0
+    image: fluent/fluentd:v1.20.1-debian-1.4@sha256:9b5317e0a14d21807a187a5385ed992ae51f5376f45a6d28e7f088a9b8c947be
+    restart: unless-stopped
+    # SoftEther のログは root だけが読める
+    user: root
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      softether:
+        condition: service_healthy
     environment:
-      - FLUENT_UID=0
+      TZ: ${TZ:-Asia/Tokyo}
     volumes:
-      - ./fluentd_conf:/fluentd/etc/
-      - ./logs:/fluentd/log/vpnserver/
-    volumes_from:
-      - softether
+      - ./fluentd_conf:/fluentd/etc:ro
+      - ./logs:/fluentd/log/vpnserver
+      - softether-data:/opt/vpnserver:ro
     ports:
-      - 24220:24220
+      # monitor_agent は認証がないため外部へ公開しない
+      - 127.0.0.1:24220:24220
+
+volumes:
+  softether-data:

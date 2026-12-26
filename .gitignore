@@ -1,2 +1,6 @@
-backup.vpn_server_config
-logs
+# 設定ファイルにはパスワードハッシュや秘密鍵が含まれる
+*vpn_server.config
+backup/
+logs/
+.ash/
+.task/

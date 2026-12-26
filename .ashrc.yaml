@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/awslabs/automated-security-helper/v3.8.1/automated_security_helper/schemas/AshConfig.json
+project_name: docker-softether
+global_settings:
+  severity_threshold: MEDIUM
+  suppressions:
+    - path: Dockerfile
+      rule_id: CKV_DOCKER_3
+      reason: SoftEther は特権ポートの待ち受けと既存ボリューム（root 所有）の読み書きのため root で動かす
+    - path: .github/workflows/ash.yml
+      rule_id: SECRET-HEX-HIGH-ENTROPY-STRING
+      reason: ASH を固定しているコミット SHA であり、秘密情報ではない
+    - path: .github/workflows/ci.yml
+      rule_id: "*github-actions-mutable-action-tag"
+      reason: actions.lock がコミット単位で固定しており、CI の lockfile ジョブで検証している
+scanners:
+  # CloudFormation / CDK は使っていない
+  cfn-nag:
+    enabled: false
+  cfn-lint:
+    enabled: false
+  cfn-guard:
+    enabled: false
+  cdk-nag:
+    enabled: false
