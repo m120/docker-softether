@@ -1,53 +1,54 @@
-default:
-  desc: Docker Controler
-  cmds:
-    - echo "run $task -l"
+version: "3"
 
-build-run:
-  desc: Build and Run.
-  cmds:
-    - task: build
-    - echo
-    - task: run
-    - echo
-    - task: ps
+vars:
+  BACKUP_DIR: ./backup
 
-build:
-  desc: Docker Build
-  cmds:
-    - docker build -t {{.DOCKER_IMAGE}}:{{.DOCKER_TAG}} {{.DOCKER_FILE}}
+tasks:
+  default:
+    desc: Show available tasks
+    cmds:
+      - task --list
+    silent: true
 
-run:
-  desc: Dokcer run
-  cmds:
-    - docker run {{.DOCKER_OPTS}} {{.DOCKER_IMAGE}}:{{.DOCKER_TAG}}
+  up:
+    desc: Build and start all services
+    cmds:
+      - docker compose up -d --build --wait
 
-ps:
-  desc: Dokcer ps for {{.DOCKER_IMAGE}}
-  cmds:
-    - docker ps | awk '$0 ~ /{{.DOCKER_IMAGE}}/'
+  build:
+    desc: Build the SoftEther image
+    cmds:
+      - docker compose build --pull
 
-stop:
-  desc: Dokcer stop
-  cmds:
-    - docker stop $(docker ps | awk '$0 ~ /{{.DOCKER_IMAGE}}/ {print $1}')
-  silent: true
+  down:
+    desc: Stop and remove containers (volumes are kept)
+    cmds:
+      - docker compose down
 
-shell:
-  desc: Get into a container
-  cmds:
-    - docker exec -it $(docker ps | awk '$0 ~ /{{.DOCKER_IMAGE}}/ {print $1}') {{.command}}
-  vars:
-    command: bash
+  ps:
+    desc: Show container status
+    cmds:
+      - docker compose ps
 
-rmi:
-  desc: Delete Dokcer image
-  cmds:
-    - docker rmi {{.DOCKER_IMAGE}} && echo
+  logs:
+    desc: Follow container logs
+    cmds:
+      - docker compose logs -f
 
-backup_file:
-  desc: backup
-  cmds:
-    - install -d {{.BACKUP_DIR}}/{{now | date "060102_1504"}}
-    - docker cp $(docker ps | awk '$0 ~ /{{.DOCKER_IMAGE}}/ {print $1}'):{{.BAKCUP_FILE}} {{.BACKUP_DIR}}/{{now | date "060102_1504"}}/
+  shell:
+    desc: Open a shell in the SoftEther container
+    cmds:
+      - docker compose exec softether bash
 
+  vpncmd:
+    desc: Open the SoftEther admin console
+    cmds:
+      - docker compose exec softether ./vpncmd localhost:443 /SERVER {{.CLI_ARGS}}
+
+  backup:
+    desc: Copy vpn_server.config to BACKUP_DIR
+    vars:
+      DEST: '{{.BACKUP_DIR}}/{{now | date "20060102_150405"}}'
+    cmds:
+      - install -d -m 700 {{.DEST}}
+      - docker compose cp softether:/opt/vpnserver/vpn_server.config {{.DEST}}/
